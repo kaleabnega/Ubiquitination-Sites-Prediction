@@ -48,6 +48,17 @@ class AuditTests(unittest.TestCase):
                 self.assertEqual(assignments[group], site["fold"])
             assignments[group] = site["fold"]
 
+    def test_homology_group_excludes_unverified_alignment_accession(self):
+        verified_rows = [
+            {"accession": "P1", "window_49": "A" * 49},
+            {"accession": "P2", "window_49": "B" * 49},
+        ]
+        groups = AUDIT.group_components(
+            {"P1", "P2"}, [("P1", "C9JFE4"), ("P1", "P2")], verified_rows
+        )
+        self.assertEqual(groups["P1"], groups["P2"])
+        self.assertNotIn("C9JFE4", groups)
+
 
 if __name__ == "__main__":
     unittest.main()

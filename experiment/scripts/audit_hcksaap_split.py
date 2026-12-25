@@ -193,7 +193,10 @@ def group_components(proteins, edges, train_rows):
         else:
             families[family] = accession
     for left, right in edges:
-        uf.join(left, right)
+        # Alignments involving an accession that failed exact coordinate
+        # verification cannot define groups in the verified training cohort.
+        if left in uf.parent and right in uf.parent:
+            uf.join(left, right)
     # Identical local windows across proteins must not straddle validation folds.
     windows = {}
     for row in train_rows:
@@ -297,10 +300,11 @@ def main():
     )
     train_accessions = {row["accession"] for row in train}
     test_accessions = {row["accession"] for row in test}
-    train_edges = [(left, right) for left, right in edges
-                   if left in train_accessions and right in train_accessions]
     protein_groups = {accession: canonical_family(accession)
                       for accession in {row["accession"] for row in verified_train}}
+    verified_accessions = set(protein_groups)
+    train_edges = [(left, right) for left, right in edges
+                   if left in verified_accessions and right in verified_accessions]
     homology_groups = group_components(
         set(protein_groups), train_edges, verified_train
     )
@@ -340,7 +344,9 @@ def main():
                                 "fold_support": protein_folds["fold_support"]},
             "homology_grouped": {"file": "homology_grouped_folds.json",
                                  "groups": homology_folds["groups"],
-                                 "fold_support": homology_folds["fold_support"]},
+                                 "fold_support": homology_folds["fold_support"],
+                                 "verified_training_proteins": len(verified_accessions),
+                                 "qualifying_pairs_within_verified_training": len(train_edges)},
         },
         "interpretation": "Fold manifests are for future training-only validation; published test results are retrospective, not new confirmation.",
         "provenance": {"uniprot_cache_sha256": digest(out / "uniprot_sequences.json"),

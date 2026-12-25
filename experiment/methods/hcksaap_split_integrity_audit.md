@@ -17,6 +17,9 @@ MMseqs2 alignment meeting both of these criteria: at least 30% identical
 residues divided by the shorter full-protein length, and at least 80% aligned
 coverage of that shorter protein. Identical released training 49-mers also
 join groups. Connected components define non-overlapping validation groups.
+Only proteins passing exact coordinate verification enter the fold graph;
+alignments to unverified identifiers remain available for the published-split
+audit but cannot determine a verified-cohort validation fold.
 The reported class counts are site-level; protein groups are the unit of
 partitioning. These are *split manifests*, not model results.
 
