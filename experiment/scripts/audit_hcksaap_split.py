@@ -221,17 +221,21 @@ def assign_folds(rows, group_by_accession, count, seed):
     rng.shuffle(groups)
     groups.sort(key=lambda key: max(group_counts[key]), reverse=True)
     total = [sum(values[label] for values in group_counts.values()) for label in (0, 1)]
-    target = [value / count for value in total]
     fold_counts = [[0, 0] for _ in range(count)]
     assignment = {}
     for index, group in enumerate(groups):
         values = group_counts[group]
         options = list(range(count)) if index >= count else [index]
         def score(fold):
-            updated = [fold_counts[fold][label] + values[label] for label in (0, 1)]
-            # Equalize per-class site counts while retaining nonempty folds.
-            return (sum(((updated[label] - target[label]) / max(1, target[label])) ** 2
-                        for label in (0, 1)), sum(fold_counts[fold]), fold)
+            # Minimize the change in the *global* squared class imbalance.
+            # Scoring only the candidate fold against its target mistakenly
+            # rewards already-full folds and can starve the remaining folds.
+            delta = sum(
+                ((fold_counts[fold][label] + values[label]) ** 2
+                 - fold_counts[fold][label] ** 2) / max(1, total[label] ** 2)
+                for label in (0, 1)
+            )
+            return (delta, sum(fold_counts[fold]), fold)
         chosen = min(options, key=score)
         assignment[group] = chosen
         for label in (0, 1):

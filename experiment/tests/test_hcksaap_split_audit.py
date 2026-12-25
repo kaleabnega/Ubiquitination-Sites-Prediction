@@ -59,6 +59,20 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(groups["P1"], groups["P2"])
         self.assertNotIn("C9JFE4", groups)
 
+    def test_many_small_groups_balance_all_folds(self):
+        rows = []
+        groups = {}
+        for index in range(50):
+            accession = f"P{index}"
+            groups[accession] = accession
+            for label in (0, 1):
+                rows.append({"source_id": f"{index}:{label}",
+                             "accession": accession, "label": label})
+        result = AUDIT.assign_folds(rows, groups, 5, 42)
+        for negative, positive in result["fold_support"]:
+            self.assertGreaterEqual(negative, 8)
+            self.assertGreaterEqual(positive, 8)
+
 
 if __name__ == "__main__":
     unittest.main()
