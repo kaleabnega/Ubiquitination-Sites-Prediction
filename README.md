@@ -124,6 +124,11 @@ information even though the supervised labels are unchanged. External
 pretraining, sequence-retrieval provenance, coverage exclusions, split hashes,
 and checkpoint hashes are therefore recorded explicitly.
 
+The separate [hCKSAAP_UbSite split-integrity audit](experiment/methods/hcksaap_split_integrity_audit.md)
+checks released-coordinate reconstruction, raw train/test overlap, and
+protein- and homology-grouped validation assignments. It preserves the
+published split and does not train a model.
+
 ## Repository structure
 
 ```text
