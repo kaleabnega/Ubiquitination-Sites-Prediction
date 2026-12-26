@@ -46,6 +46,7 @@ The replicated confusion matrix is `[[4050, 970], [1896, 5682]]` over 12,598 pro
 [replication result](replication/results/2026-07-21-general-plmd/RESULTS.md).
 
 
+
 ### Residual-hybrid evidence
 
 All comparisons below use threshold `0.5` and identical cohorts for the two models.
