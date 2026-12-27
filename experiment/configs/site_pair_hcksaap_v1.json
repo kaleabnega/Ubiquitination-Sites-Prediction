@@ -1,0 +1,22 @@
+{
+  "study": "site_pair_hcksaap_v1",
+  "analysis_role": "training-only homology-grouped architecture and ablation pilot",
+  "source_benchmark_config": "experiment/configs/benchmarks/hcksaap_residual_verified_v2.json",
+  "outer_folds": [0, 1, 2, 3, 4],
+  "inner_fold_rule": "(outer_fold + 1) modulo 5",
+  "modes": ["unary", "pair"],
+  "seed": 42,
+  "epochs": 15,
+  "batch_size": 128,
+  "learning_rate": 0.0005,
+  "weight_decay": 0.01,
+  "gradient_clip_norm": 1.0,
+  "threshold": 0.5,
+  "selection_metric": "inner_validation_mcc_at_0.5",
+  "selection_tie_break": "earliest_epoch",
+  "hidden": 128,
+  "pair_dim": 64,
+  "dropout": 0.25,
+  "pair_distances": [1, 2, 3, 4, 5],
+  "published_test_accessed": false
+}
