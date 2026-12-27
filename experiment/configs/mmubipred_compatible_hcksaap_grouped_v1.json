@@ -1,0 +1,21 @@
+{
+  "study": "mmubipred_compatible_hcksaap_grouped_v1",
+  "analysis_role": "training-only homology-grouped comparator to SitePairNet",
+  "source_benchmark_config": "experiment/configs/benchmarks/hcksaap_residual_verified_v2.json",
+  "outer_folds": [0, 1, 2, 3, 4],
+  "inner_fold_rule": "(outer_fold + 1) modulo 5",
+  "modes": ["mmubipred_compatible"],
+  "seed": 42,
+  "epochs": 15,
+  "batch_size": 32,
+  "optimizer": "adam",
+  "optimizer_epsilon": 0.0000001,
+  "learning_rate": 0.001,
+  "weight_decay": 0.0,
+  "gradient_clip_norm": null,
+  "l1_coefficient": 0.0001,
+  "threshold": 0.5,
+  "selection_metric": "inner_validation_mcc_at_0.5",
+  "selection_tie_break": "earliest_epoch",
+  "published_test_accessed": false
+}

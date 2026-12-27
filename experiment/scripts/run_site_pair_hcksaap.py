@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Training-only, homology-grouped SitePairNet versus matched unary ablation.
+"""Training-only, homology-grouped hCKSAAP architecture runs.
 
 No test FASTA, published model checkpoint, or test predictions are read here.
 An outer fold is evaluated once after its checkpoint is selected on a different
@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "experiment" / "src"))
 from ubipred.benchmark_sources import atomic_json, digest, load_sources, validate_rows  # noqa: E402
 from ubipred.fasta import ALPHABET  # noqa: E402
+from ubipred.model import MMUbiPredCompatible  # noqa: E402
 from ubipred.site_pair_network import SitePairNetwork  # noqa: E402
 
 
@@ -140,12 +141,23 @@ def run_one(config, fold, mode, tokens, labels, source_ids, output_dir, aaindex,
 
     seed = config["seed"] + fold
     seed_all(seed)
-    model = SitePairNetwork(
-        aaindex, mode=mode, hidden=config["hidden"], pair_dim=config["pair_dim"],
-        dropout=config["dropout"], offsets=tuple(config["pair_distances"]),
-    ).to(device)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=config["learning_rate"],
-                                  weight_decay=config["weight_decay"])
+    if mode == "mmubipred_compatible":
+        model = MMUbiPredCompatible(
+            aaindex, l1_coefficient=config["l1_coefficient"]
+        ).to(device)
+    else:
+        model = SitePairNetwork(
+            aaindex, mode=mode, hidden=config["hidden"], pair_dim=config["pair_dim"],
+            dropout=config["dropout"], offsets=tuple(config["pair_distances"]),
+        ).to(device)
+    optimizer_class = {"adam": torch.optim.Adam, "adamw": torch.optim.AdamW}[
+        config.get("optimizer", "adamw")
+    ]
+    optimizer = optimizer_class(
+        model.parameters(), lr=config["learning_rate"],
+        weight_decay=config["weight_decay"],
+        eps=config.get("optimizer_epsilon", 1e-8),
+    )
     loss_fn = nn.BCEWithLogitsLoss()
     state_path = run_dir / "last_epoch.pt"
     best_path = run_dir / "inner_selected.pt"
@@ -181,8 +193,11 @@ def run_one(config, fold, mode, tokens, labels, source_ids, output_dir, aaindex,
             batch_labels = batch_labels.to(device, non_blocking=True)
             optimizer.zero_grad(set_to_none=True)
             loss = loss_fn(model(batch_tokens), batch_labels)
+            if mode == "mmubipred_compatible":
+                loss = loss + model.regularization_loss()
             loss.backward()
-            nn.utils.clip_grad_norm_(model.parameters(), config["gradient_clip_norm"])
+            if config.get("gradient_clip_norm") is not None:
+                nn.utils.clip_grad_norm_(model.parameters(), config["gradient_clip_norm"])
             optimizer.step()
             loss_sum += float(loss.item()) * len(batch_tokens)
         _, inner_metrics = predict(model, tokens, labels, inner_idx, config["batch_size"], device)
@@ -233,8 +248,10 @@ def main():
                         help="Check training data, hashes, folds, and dependencies without fitting")
     args = parser.parse_args()
     config = read_json(args.config)
-    if config["modes"] != ["unary", "pair"] or config["epochs"] != 15:
-        raise ValueError("Frozen pilot requires both ablations and 15 full epochs")
+    if config["modes"] not in (["unary", "pair"], ["mmubipred_compatible"]):
+        raise ValueError("Expected the frozen ablation pair or MMUbiPred-compatible reference")
+    if config["epochs"] != 15:
+        raise ValueError("The development protocol requires 15 full epochs")
     benchmark_config_path = ROOT / config["source_benchmark_config"]
     benchmark = read_json(benchmark_config_path)
     audit_contract = read_json(args.audit_dir / "audit_contract.json")
@@ -281,6 +298,7 @@ def main():
         "audit_report_sha256": digest(args.audit_dir / "audit_report.json"),
         "homology_fold_sha256": digest(fold_path), "aaindex_sha256": digest(aaindex_path),
         "model_sha256": digest(ROOT / "experiment/src/ubipred/site_pair_network.py"),
+        "reference_model_sha256": digest(ROOT / "experiment/src/ubipred/model.py"),
         "runner_sha256": digest(Path(__file__)), "verified_training_records": len(verified),
         "preprocessed_training_records": preprocessing["preprocessed_sites"],
         "published_test_accessed": False,
@@ -310,7 +328,7 @@ def main():
         for mode in config["modes"]:
             results.append(run_one(runtime_config, fold, mode, tokens, labels, source_ids,
                                    args.output_dir, aaindex, device))
-    if len(chosen_folds) == 5:
+    if len(chosen_folds) == 5 and config["modes"] == ["unary", "pair"]:
         pair = {result["outer_fold"]: result for result in results if result["mode"] == "pair"}
         unary = {result["outer_fold"]: result for result in results if result["mode"] == "unary"}
         differences = [pair[f]["outer_metrics"]["mcc"] - unary[f]["outer_metrics"]["mcc"]
@@ -323,6 +341,18 @@ def main():
             "mean_pair_mcc": float(np.mean([pair[f]["outer_metrics"]["mcc"] for f in range(5)])),
             "mean_unary_mcc": float(np.mean([unary[f]["outer_metrics"]["mcc"] for f in range(5)])),
             "interpretation": "Ablation pilot, not a comparison to the released MMUbiPred checkpoint",
+        }
+        atomic_json(args.output_dir / "summary.json", summary)
+        print(json.dumps({key: value for key, value in summary.items() if key != "fold_results"},
+                         indent=2), flush=True)
+    elif len(chosen_folds) == 5 and config["modes"] == ["mmubipred_compatible"]:
+        scores = [result["outer_metrics"]["mcc"] for result in results]
+        summary = {
+            "status": "training-only grouped reference complete", "test_accessed": False,
+            "model": "mmubipred_compatible", "fold_results": results,
+            "mean_outer_mcc": float(np.mean(scores)),
+            "standard_deviation_outer_mcc": float(np.std(scores, ddof=1)),
+            "note": "New PyTorch weights; not the released Keras checkpoint",
         }
         atomic_json(args.output_dir / "summary.json", summary)
         print(json.dumps({key: value for key, value in summary.items() if key != "fold_results"},
